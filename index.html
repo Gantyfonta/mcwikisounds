@@ -62,7 +62,7 @@ if(gl){const sh=(t,s)=>{const o=gl.createShader(t);gl.shaderSource(o,s);gl.compi
  gl.attachShader(pr,sh(35632,'precision mediump float;uniform sampler2D m;uniform vec3 c;varying vec2 v;varying float l;void main(){vec4 k=texture2D(m,v);if(k.a<.1)discard;gl_FragColor=vec4(k.rgb*c*l,1);}'));
  gl.linkProgram(pr);gl.useProgram(pr);gl.enable(gl.DEPTH_TEST);
  var at=['p','t','s'].map(n=>{const i=gl.getAttribLocation(pr,n);gl.enableVertexAttribArray(i);return i}),un=Object.fromEntries(['a','b','z','c'].map(n=>[n,gl.getUniformLocation(pr,n)]))}
-const uri=n=>new Promise(r=>{const i=new Image();i.onload=()=>r(i);i.onerror=()=>r(null);i.src='mcwiki/'+TEX[n]});
+const uri=n=>new Promise(r=>{const i=new Image();i.onload=()=>r(i);i.onerror=()=>r(null);i.src=TEX[n]});
 async function texture(n){if(textures[n])return textures[n];const i=await uri(n);if(!i)return;
  // power-of-two copy of the first animation frame
  const c=document.createElement('canvas'),h=n.includes('block/')||n.includes('item/')?Math.min(i.width,i.height):i.height,pot=v=>2**Math.ceil(Math.log2(v));c.width=pot(i.width);c.height=pot(h);
