@@ -7,9 +7,15 @@ button,input,select{font:inherit;color:inherit;background:var(--card);border:2px
 button{cursor:pointer}button[aria-pressed=true]{border-color:var(--hi);font-weight:700}:focus-visible{outline:3px solid var(--hi)}
 input,select{width:100%;box-sizing:border-box;margin-bottom:8px}.row{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
 #play{display:block;width:100%;font-size:22px;padding:24px;margin:12px 0}h1{margin:8px 0}a{color:var(--hi)}#log p{margin:4px 0}
+#sea{display:block;width:100%;border-radius:12px;border:2px solid var(--line)}
+#slots{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin:8px 0}#slots div{aspect-ratio:1;border:2px solid var(--line);border-radius:8px;background:var(--card);padding:3px;display:grid;place-items:center}
+#slots canvas{width:100%}#slots .won{border-color:#2e9e5b;border-width:3px}#slots .lost{border-color:#d0463b;border-width:3px;border-style:dashed}#slots .now{border-color:var(--hi);border-width:3px}
+.shake{animation:shake .4s}@keyframes shake{25%{translate:-8px}75%{translate:8px}}
+@media(prefers-reduced-motion:reduce){.shake{animation:none}}
 </style>
 <a href="index.html">← Wiki</a><h1>Sound Dive</h1>
 <div class="row" id="modes"></div><div class="row" id="levels"></div>
+<canvas id="sea" width="480" height="240" role="img" aria-label="A diving bell that sinks as your score grows"></canvas><div id="slots"></div>
 <p id="status" aria-live="polite"></p><div id="game"></div><div id="log" aria-live="polite"></div>
 <p><small>An unofficial fan game. Not approved by or associated with Mojang or Microsoft.</small></p>
 <script src="data.js"></script><script>
@@ -23,21 +29,64 @@ const today=()=>new Date().toLocaleDateString('en-CA');
 function rng(str){let h=2166136261;for(const c of str)h=Math.imul(h^c.charCodeAt(0),16777619);return()=>{h=h+0x6D2B79F5|0;let t=Math.imul(h^h>>>15,1|h);t^=t+Math.imul(t^t>>>7,61|t);return((t^t>>>14)>>>0)/4294967296}}
 function deal(r){const pick=a=>a[Math.floor(r()*a.length)],got=new Set(),out=[];
  while(out.length<ROUNDS){const e=pick(pool);if(got.has(e.id))continue;got.add(e.id);const[ev,files]=pick(e.snd);out.push({a:label(e).toLowerCase(),ev,f:pick(files)})}return out}
-function start(){audio.pause();key=daily?`dive:${today()}:${hard}`:null;S=null;
+
+// scene
+const imgs={},imgCache=e=>{const c=document.createElement('canvas');c.width=c.height=96;draw2(c,e);return c};
+const sea=$('#sea'),sx=sea.getContext('2d'),calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const bubbles=Array.from({length:28},()=>({x:Math.random()*480,y:Math.random()*240,r:1+Math.random()*4,v:.2+Math.random()*.6}));
+let shown=0,reveal=null,burst=[],rings=[],beat=0;
+function showAnswer(e,won){reveal={icon:imgCache(e),name:e.name,won,at:performance.now()};
+ if(won&&!calm)for(let i=0;i<36;i++){const a=Math.random()*7,v=1+Math.random()*3;burst.push({x:240,y:110,dx:Math.cos(a)*v,dy:Math.sin(a)*v,life:60,c:['#ffe27a','#7ef0c1','#fff'][i%3]})}}
+function frame(t){shown+=(S.score-shown)*(calm?1:.04);const d=Math.min(1,shown/700);
+ const g=sx.createLinearGradient(0,0,0,240),mix=(a,b)=>`hsl(${a[0]+(b[0]-a[0])*d} ${a[1]}% ${a[2]+(b[2]-a[2])*d}%)`;
+ g.addColorStop(0,mix([192,75,55],[225,60,10]));g.addColorStop(1,mix([205,75,30],[240,60,3]));sx.fillStyle=g;sx.fillRect(0,0,480,240);
+ sx.fillStyle='#ffffff';sx.globalAlpha=.12*(1-d);for(let i=0;i<4;i++){const x=60+i*120+(calm?0:Math.sin(t/1800+i)*20);sx.beginPath();sx.moveTo(x,0);sx.lineTo(x+40,0);sx.lineTo(x-30,240);sx.lineTo(x-90,240);sx.fill()}
+ sx.globalAlpha=.45;sx.font='12px system-ui';sx.textAlign='left';
+ // depth ruler scrolls past the bell
+ for(let m=0;m<=800;m+=50){const y=120+(m-shown)*1.6;if(y>-10&&y<250){sx.fillRect(0,y,m%100?8:16,1);if(!(m%100))sx.fillText(m+' m',22,y+4)}}
+ for(const b of bubbles){if(!calm){b.y-=b.v;if(b.y<-5){b.y=245;b.x=Math.random()*480}}sx.beginPath();sx.arc(b.x,b.y,b.r,0,7);sx.strokeStyle='#dff';sx.stroke()}
+ sx.globalAlpha=1;const playing=!audio.paused&&!audio.ended,by=112+(calm?0:Math.sin(t/600)*5);
+ if(playing&&t-beat>220){beat=t;rings.push(44)}
+ rings=rings.filter(r=>r<200);sx.lineWidth=3;for(let i=0;i<rings.length;i++){sx.strokeStyle=`rgba(180,245,255,${1-rings[i]/200})`;sx.beginPath();sx.arc(240,by,rings[i],0,7);sx.stroke();rings[i]+=2}
+ sx.strokeStyle='#cfe';sx.beginPath();sx.moveTo(240,0);sx.lineTo(240,by-50);sx.stroke();
+ sx.fillStyle='rgba(200,240,255,.18)';sx.beginPath();sx.arc(240,by,50,0,7);sx.fill();sx.stroke();sx.lineWidth=1;
+ sx.textAlign='center';sx.fillStyle='#fff';
+ if(reveal){const k=calm?1:Math.min(1,(t-reveal.at)/350),z=72*(k+Math.sin(k*3.14)*.3);sx.imageSmoothingEnabled=false;sx.drawImage(reveal.icon,240-z/2,by-z/2,z,z);
+  sx.font='bold 18px system-ui';sx.fillText(`${reveal.won?'✔':'✘'} ${reveal.name}`,240,by+80)}
+ else{sx.font='bold 44px system-ui';sx.fillText(S.i>=ROUNDS?'★':'?',240,by+15)}
+ burst=burst.filter(p=>p.life-->0);for(const p of burst){p.x+=p.dx;p.y+=p.dy;p.dy+=.05;sx.fillStyle=p.c;sx.fillRect(p.x,p.y,4,4)}
+ requestAnimationFrame(frame)}
+function slots(){$('#slots').replaceChildren(...S.q.map((q,i)=>{const d=document.createElement('div');
+ if(i<S.i){const e=byLabel.get(q.a),won=S.marks[i]!='🟥';d.className=won?'won':'lost';d.title=`${e.name}: ${won?'correct':'missed'}`;d.append(imgCache(e))}
+ else{d.textContent=i+1;if(i==S.i)d.className='now'}return d}))}
+function shake(){sea.classList.remove('shake');void sea.offsetWidth;sea.classList.add('shake')}
+const load=n=>imgs[n]??=new Promise(r=>{const i=new Image();i.onload=()=>r(i);i.onerror=()=>r(null);i.src=`mcwiki/tex/${n}.png`});
+const tintOf=id=>/water|cauldron/.test(id)?'#3f76e4':/grass|fern|sugar_cane|bush/.test(id)?'#91bd59':/leaves|vine|lily/.test(id)?'#77ab2f':null;
+function prep(img,tint,shade){const w=img.width,c=document.createElement('canvas');c.width=w;c.height=Math.min(img.height,w);const x=c.getContext('2d');x.drawImage(img,0,0);
+ if(tint){x.globalCompositeOperation='multiply';x.fillStyle=tint;x.fillRect(0,0,w,w)}
+ x.globalCompositeOperation='source-atop';x.fillStyle=`rgba(0,0,0,${shade})`;x.fillRect(0,0,w,w);
+ if(tint){x.globalCompositeOperation='destination-in';x.drawImage(img,0,0)}return c}
+async function draw2(cv,e){const x=cv.getContext('2d'),S=cv.width;x.imageSmoothingEnabled=false;
+ if(e.flat){for(const n of e.flat){const i=await load(n);if(i)x.drawImage(prep(i,e.cat!='Entities'&&tintOf(e.id),0),0,0,i.width,Math.min(i.width,i.height),0,0,S,S)}return}
+ const k=S/32,P=([a,b,c])=>[S/2+(a-c)*.866*k,S/2+((a+c-16)*.5-(b-8))*k];
+ for(const[n,uv,pts,shade,t]of e.faces||[]){const i=await load(n);if(!i)continue;const src=prep(i,t&&tintOf(e.id),shade),f=i.width/16;
+  const[p,q,r]=pts.map(P),u=Math.min(uv[0],uv[2])*f,v=Math.min(uv[1],uv[3])*f,w=Math.abs(uv[2]-uv[0])*f,h=Math.abs(uv[3]-uv[1])*f;if(!w||!h)continue;
+  x.setTransform((q[0]-p[0])/w,(q[1]-p[1])/w,(r[0]-p[0])/h,(r[1]-p[1])/h,p[0],p[1]);x.drawImage(src,u,v,w,h,0,0,w,h);x.resetTransform()}}
+function start(){audio.pause();reveal=null;burst=[];rings=[];key=daily?`dive:${today()}:${hard}`:null;S=null;
  try{if(key)S=JSON.parse(localStorage.getItem(key))}catch{}
- if(!S||!S.q.every(q=>byLabel.has(q.a)))S={q:deal(key?rng(key):Math.random),i:0,tries:[],marks:[],score:0};draw()}
+ if(!S||!S.q.every(q=>byLabel.has(q.a)))S={q:deal(key?rng(key):Math.random),i:0,tries:[],marks:[],score:0};shown=S.score;draw()}
 const save=()=>{try{if(key)localStorage.setItem(key,JSON.stringify(S))}catch{}};
 const button=(t,fn,on)=>{const b=document.createElement('button');b.textContent=t;b.onclick=fn;if(on!==undefined)b.setAttribute('aria-pressed',on);return b};
 const line=(t,to=$('#log'))=>{const p=document.createElement('p');p.textContent=t;to.append(p)};
 function draw(msg){
  $('#modes').replaceChildren(button('Daily',()=>{daily=true;start()},daily),button('Unlimited',()=>{daily=false;start()},!daily));
  $('#levels').replaceChildren(button('Easy: name it',()=>{hard=false;start()},!hard),button('Hard: name it and the sound type',()=>{hard=true;start()},hard));
- const g=$('#game'),log=$('#log');g.textContent=log.textContent='';if(msg)line(msg);
+ slots();const g=$('#game'),log=$('#log');g.textContent=log.textContent='';if(msg)line(msg);
  const done=S.i>=ROUNDS;$('#status').textContent=`${done?'Dive complete':`Sound ${S.i+1} of ${ROUNDS}`} · depth ${S.score} of ${ROUNDS*100} m ${S.marks.join('')}`;
  if(done){const share=`Sound Dive ${daily?today():'unlimited'} (${hard?'hard':'easy'}): ${S.score} m ${S.marks.join('')}`;
   g.append(button('Copy result',()=>navigator.clipboard.writeText(share).then(()=>line('Copied.'),()=>line(share))));
   if(!daily)g.append(button('New dive',start));for(const q of S.q)line(`${byLabel.get(q.a).name}: ${catOf(q.ev)}`);return}
- const q=S.q[S.i],play=button('▶ Play sound',()=>{audio.src=`mcwiki/sounds/${q.f}.ogg`;audio.play().catch(()=>line('This browser could not play the sound.'))});play.id='play';
+ const q=S.q[S.i],play=button('▶ Play sound',()=>{reveal=null;audio.src=`mcwiki/sounds/${q.f}.ogg`;audio.play().catch(()=>line('This browser could not play the sound.'))});play.id='play';
  const input=document.createElement('input');input.setAttribute('list','names');input.placeholder='Type a block or mob';input.setAttribute('aria-label','Your guess');
  const names=document.createElement('datalist');names.id='names';names.append(...all.map(e=>new Option(label(e))));
  const sel=document.createElement('select');sel.setAttribute('aria-label','Sound type');sel.hidden=!hard;sel.add(new Option('Pick the block or mob first',''));
@@ -46,11 +95,11 @@ function draw(msg){
   // anything that really uses this exact file counts, since many blocks share sounds
   const has=e.snd.filter(s=>s[1].includes(q.f)),right=has.length&&(!hard||has.some(s=>catOf(s[0])==sel.value));
   S.tries.push(`${e.name}${hard?' · '+sel.value:''}: ${has.length?'right source, wrong sound type':e.cat==byLabel.get(q.a).cat?'no, but it is a '+(e.cat=='Blocks'?'block':'mob'):'no'}`);
-  if(right){S.tries.pop();end(true)}else if(S.tries.length>=3)end(false);else{save();draw()}};
+  if(right){S.tries.pop();end(true)}else if(S.tries.length>=3)end(false);else{save();draw();shake()}};
  input.onkeydown=ev=>{if(ev.key=='Enter'&&!hard)guess()};
  const row=document.createElement('div');row.className='row';row.append(button('Guess',guess),button('Give up',()=>end(false)));
  g.append(play,input,names,sel,row);S.tries.forEach(t=>line(t))}
-function end(won){const q=S.q[S.i],pts=won?PTS[S.tries.length]:0;
+function end(won){const q=S.q[S.i];showAnswer(byLabel.get(q.a),won);if(!won)shake();const pts=won?PTS[S.tries.length]:0;
  S.score+=pts;S.marks.push(won?(pts==100?'🟩':'🟨'):'🟥');S.i++;S.tries=[];save();audio.pause();draw(`${won?'Correct':'The answer was'}: ${byLabel.get(q.a).name}, ${catOf(q.ev)} (+${pts} m)`)}
-start();
+start();requestAnimationFrame(frame);
 </script></html>
