@@ -1,0 +1,56 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sound Dive: guess the block or mob</title>
+<style>
+:root{color-scheme:light dark;--bg:#e3f1f3;--card:#fff;--ink:#0d2b36;--line:#8fb9c2;--hi:#08778a}
+@media(prefers-color-scheme:dark){:root{--bg:#06202b;--card:#0d313f;--ink:#e4f6f8;--line:#2d6272;--hi:#62d6e6}}
+body{margin:0 auto;max-width:520px;padding:16px;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+button,input,select{font:inherit;color:inherit;background:var(--card);border:2px solid var(--line);border-radius:8px;padding:8px 14px}
+button{cursor:pointer}button[aria-pressed=true]{border-color:var(--hi);font-weight:700}:focus-visible{outline:3px solid var(--hi)}
+input,select{width:100%;box-sizing:border-box;margin-bottom:8px}.row{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+#play{display:block;width:100%;font-size:22px;padding:24px;margin:12px 0}h1{margin:8px 0}a{color:var(--hi)}#log p{margin:4px 0}
+</style>
+<a href="index.html">← Wiki</a><h1>Sound Dive</h1>
+<div class="row" id="modes"></div><div class="row" id="levels"></div>
+<p id="status" aria-live="polite"></p><div id="game"></div><div id="log" aria-live="polite"></div>
+<p><small>An unofficial fan game. Not approved by or associated with Mojang or Microsoft.</small></p>
+<script src="data.js"></script><script>
+const $=s=>document.querySelector(s),ROUNDS=7,PTS=[100,70,40],audio=new Audio();
+const label=e=>`${e.name} (${e.cat=='Blocks'?'block':'mob'})`,catOf=ev=>ev.split('.').slice(2).join(' ')||ev;
+const all=DATA.filter(e=>e.cat!='Items'&&e.snd.length),byLabel=new Map(all.map(e=>[label(e).toLowerCase(),e]));
+// answers only come from things whose sounds are recorded under their own name
+const pool=all.filter(e=>!e.note);
+let daily=true,hard=false,S,key;
+const today=()=>new Date().toLocaleDateString('en-CA');
+function rng(str){let h=2166136261;for(const c of str)h=Math.imul(h^c.charCodeAt(0),16777619);return()=>{h=h+0x6D2B79F5|0;let t=Math.imul(h^h>>>15,1|h);t^=t+Math.imul(t^t>>>7,61|t);return((t^t>>>14)>>>0)/4294967296}}
+function deal(r){const pick=a=>a[Math.floor(r()*a.length)],got=new Set(),out=[];
+ while(out.length<ROUNDS){const e=pick(pool);if(got.has(e.id))continue;got.add(e.id);const[ev,files]=pick(e.snd);out.push({a:label(e).toLowerCase(),ev,f:pick(files)})}return out}
+function start(){audio.pause();key=daily?`dive:${today()}:${hard}`:null;S=null;
+ try{if(key)S=JSON.parse(localStorage.getItem(key))}catch{}
+ if(!S||!S.q.every(q=>byLabel.has(q.a)))S={q:deal(key?rng(key):Math.random),i:0,tries:[],marks:[],score:0};draw()}
+const save=()=>{try{if(key)localStorage.setItem(key,JSON.stringify(S))}catch{}};
+const button=(t,fn,on)=>{const b=document.createElement('button');b.textContent=t;b.onclick=fn;if(on!==undefined)b.setAttribute('aria-pressed',on);return b};
+const line=(t,to=$('#log'))=>{const p=document.createElement('p');p.textContent=t;to.append(p)};
+function draw(msg){
+ $('#modes').replaceChildren(button('Daily',()=>{daily=true;start()},daily),button('Unlimited',()=>{daily=false;start()},!daily));
+ $('#levels').replaceChildren(button('Easy: name it',()=>{hard=false;start()},!hard),button('Hard: name it and the sound type',()=>{hard=true;start()},hard));
+ const g=$('#game'),log=$('#log');g.textContent=log.textContent='';if(msg)line(msg);
+ const done=S.i>=ROUNDS;$('#status').textContent=`${done?'Dive complete':`Sound ${S.i+1} of ${ROUNDS}`} · depth ${S.score} of ${ROUNDS*100} m ${S.marks.join('')}`;
+ if(done){const share=`Sound Dive ${daily?today():'unlimited'} (${hard?'hard':'easy'}): ${S.score} m ${S.marks.join('')}`;
+  g.append(button('Copy result',()=>navigator.clipboard.writeText(share).then(()=>line('Copied.'),()=>line(share))));
+  if(!daily)g.append(button('New dive',start));for(const q of S.q)line(`${byLabel.get(q.a).name}: ${catOf(q.ev)}`);return}
+ const q=S.q[S.i],play=button('▶ Play sound',()=>{audio.src=`sounds/${q.f}.ogg`;audio.play().catch(()=>line('This browser could not play the sound.'))});play.id='play';
+ const input=document.createElement('input');input.setAttribute('list','names');input.placeholder='Type a block or mob';input.setAttribute('aria-label','Your guess');
+ const names=document.createElement('datalist');names.id='names';names.append(...all.map(e=>new Option(label(e))));
+ const sel=document.createElement('select');sel.setAttribute('aria-label','Sound type');sel.hidden=!hard;sel.add(new Option('Pick the block or mob first',''));
+ input.oninput=()=>{const e=byLabel.get(input.value.toLowerCase());if(!hard)return;sel.replaceChildren(new Option(e?'Choose the sound type':'Pick the block or mob first',''),...(e?[...new Set(e.snd.map(s=>catOf(s[0])))].map(c=>new Option(c)):[]))};
+ const guess=()=>{const e=byLabel.get(input.value.toLowerCase());if(!e)return line('Choose a name from the list.');if(hard&&!sel.value)return line('Choose a sound type too.');
+  // anything that really uses this exact file counts, since many blocks share sounds
+  const has=e.snd.filter(s=>s[1].includes(q.f)),right=has.length&&(!hard||has.some(s=>catOf(s[0])==sel.value));
+  S.tries.push(`${e.name}${hard?' · '+sel.value:''}: ${has.length?'right source, wrong sound type':e.cat==byLabel.get(q.a).cat?'no, but it is a '+(e.cat=='Blocks'?'block':'mob'):'no'}`);
+  if(right){S.tries.pop();end(true)}else if(S.tries.length>=3)end(false);else{save();draw()}};
+ input.onkeydown=ev=>{if(ev.key=='Enter'&&!hard)guess()};
+ const row=document.createElement('div');row.className='row';row.append(button('Guess',guess),button('Give up',()=>end(false)));
+ g.append(play,input,names,sel,row);S.tries.forEach(t=>line(t))}
+function end(won){const q=S.q[S.i],pts=won?PTS[S.tries.length]:0;
+ S.score+=pts;S.marks.push(won?(pts==100?'🟩':'🟨'):'🟥');S.i++;S.tries=[];save();audio.pause();draw(`${won?'Correct':'The answer was'}: ${byLabel.get(q.a).name}, ${catOf(q.ev)} (+${pts} m)`)}
+start();
+</script></html>

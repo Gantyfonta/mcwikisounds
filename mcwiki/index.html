@@ -1,0 +1,100 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Block, item and entity wiki</title>
+<style>
+:root{color-scheme:light dark;--bg:#dfe3da;--panel:#f6f7f3;--ink:#1d241c;--slot:#c3c9bd;--hi:#2f7d4a}
+@media(prefers-color-scheme:dark){:root{--bg:#171c18;--panel:#222a23;--ink:#e6ebe2;--slot:#39433a;--hi:#7fd69a}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif}
+header{position:sticky;top:0;background:var(--bg);padding:12px 16px;display:flex;gap:8px;flex-wrap:wrap;z-index:1}
+button,input{font:inherit;color:inherit;background:var(--panel);border:2px solid var(--slot);padding:6px 12px;cursor:pointer}
+input{flex:1;min-width:180px;cursor:text}button[aria-pressed=true]{border-color:var(--hi);font-weight:600}
+:focus-visible{outline:3px solid var(--hi)}
+main{display:grid;grid-template-columns:1fr 380px;gap:16px;padding:0 16px 16px;align-items:start}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:4px}
+#grid button{aspect-ratio:1;padding:6px;background:var(--slot);border-color:var(--panel) var(--bg) var(--bg) var(--panel)}
+#grid button[aria-current]{border-color:var(--hi)}canvas,img{image-rendering:pixelated;max-width:100%}#grid canvas{width:100%}
+aside{position:sticky;top:70px;max-height:calc(100vh - 86px);overflow:auto;background:var(--panel);padding:16px;overflow-wrap:anywhere}
+h1{margin:0;font-size:24px}h2{font-size:16px;margin:20px 0 6px}code{opacity:.7}
+.skin{display:block;width:100%;background:var(--slot);margin-bottom:8px;object-fit:contain;max-height:300px}
+.snd{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:10px}.snd b{width:100%;font-weight:600}.snd button{padding:2px 10px}
+@media(max-width:760px){main{grid-template-columns:1fr}aside{position:fixed;inset:auto 0 0;top:auto;max-height:65vh;border-top:3px solid var(--hi)}aside:empty{display:none}#grid{padding-bottom:65vh}}
+</style>
+<header><a href="play.html" style="align-self:center;color:var(--hi)">Play Sound Dive</a><span id="tabs"></span><input id="q" type="search" placeholder="Search by name or ID" aria-label="Search"></header>
+<main><div id="grid"></div><aside id="info" aria-live="polite"></aside></main>
+<script src="data.js"></script><script>
+const $=s=>document.querySelector(s),imgs={},audio=new Audio();let cat='Blocks';
+const load=n=>imgs[n]??=new Promise(r=>{const i=new Image();i.onload=()=>r(i);i.onerror=()=>r(null);i.src=`tex/${n}.png`});
+const tintOf=id=>/water|cauldron/.test(id)?'#3f76e4':/grass|fern|sugar_cane|bush/.test(id)?'#91bd59':/leaves|vine|lily/.test(id)?'#77ab2f':null;
+function prep(img,tint,shade){const w=img.width,c=document.createElement('canvas');c.width=w;c.height=Math.min(img.height,w);const x=c.getContext('2d');x.drawImage(img,0,0);
+ if(tint){x.globalCompositeOperation='multiply';x.fillStyle=tint;x.fillRect(0,0,w,w)}
+ x.globalCompositeOperation='source-atop';x.fillStyle=`rgba(0,0,0,${shade})`;x.fillRect(0,0,w,w);
+ if(tint){x.globalCompositeOperation='destination-in';x.drawImage(img,0,0)}return c}
+async function draw(cv,e){const x=cv.getContext('2d'),S=cv.width;x.imageSmoothingEnabled=false;
+ if(e.flat){for(const n of e.flat){const i=await load(n);if(i)x.drawImage(prep(i,e.cat!='Entities'&&tintOf(e.id),0),0,0,i.width,Math.min(i.width,i.height),0,0,S,S)}return}
+ const k=S/32,P=([a,b,c])=>[S/2+(a-c)*.866*k,S/2+((a+c-16)*.5-(b-8))*k];
+ for(const[n,uv,pts,shade,t]of e.faces||[]){const i=await load(n);if(!i)continue;const src=prep(i,t&&tintOf(e.id),shade),f=i.width/16;
+  const[p,q,r]=pts.map(P),u=Math.min(uv[0],uv[2])*f,v=Math.min(uv[1],uv[3])*f,w=Math.abs(uv[2]-uv[0])*f,h=Math.abs(uv[3]-uv[1])*f;if(!w||!h)continue;
+  x.setTransform((q[0]-p[0])/w,(q[1]-p[1])/w,(r[0]-p[0])/h,(r[1]-p[1])/h,p[0],p[1]);x.drawImage(src,u,v,w,h,0,0,w,h);x.resetTransform()}}
+const canvas=(e,s)=>{const c=document.createElement('canvas');c.width=c.height=s;draw(c,e);return c};
+const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text)n.textContent=text;if(cls)n.className=cls;return n};
+const seen=new IntersectionObserver(a=>a.forEach(v=>{if(v.isIntersecting){v.target.append(canvas(v.target.e,64));seen.unobserve(v.target)}}),{rootMargin:'300px'});
+function list(){const q=$('#q').value.toLowerCase().trim(),g=$('#grid');seen.disconnect();g.textContent='';
+ const found=DATA.filter(e=>q?(e.name+' '+e.id).toLowerCase().includes(q):e.cat==cat);
+ for(const e of found){const b=el('button');b.e=e;b.title=`${e.name} (${e.cat})`;b.setAttribute('aria-label',b.title);b.dataset.key=e.cat+'/'+e.id;b.onclick=()=>location.hash=b.dataset.key;g.append(b);seen.observe(b)}
+ if(!found.length)g.textContent='No matches. Try a shorter name.';
+ $('#tabs').replaceChildren(...['Blocks','Items','Entities'].map(c=>{const b=el('button',`${c} ${DATA.filter(e=>e.cat==c).length}`);b.setAttribute('aria-pressed',!q&&c==cat);b.onclick=()=>{cat=c;$('#q').value='';list()};return b}))}
+function show(){const key=location.hash.slice(1),e=DATA.find(e=>e.cat+'/'+e.id==key),a=$('#info');a.textContent='';
+ document.querySelector('[aria-current]')?.removeAttribute('aria-current');
+ if(!e){if(innerWidth>760)a.append(el('p','Pick something from the grid to see its textures and sounds.'));return}
+ document.querySelector(`[data-key="${key}"]`)?.setAttribute('aria-current','true');
+ const close=el('button','Close');close.style.float='right';close.onclick=()=>location.hash='';
+ a.append(close,el('h1',e.name),el('code','minecraft:'+e.id));
+ const stage=el('div');a.append(stage);view3d(stage,e);
+ const tx=e.skins||[...new Set(e.flat||(e.faces||[]).map(f=>f[0]))];
+ if(tx.length){a.append(el('h2',e.skins?'Skin sheets':'Textures'));for(const n of tx){const i=el('img','','skin');i.src=`tex/${n}.png`;i.alt=i.title=n;if(!e.skins)i.style.width='96px';a.append(i)}}
+ a.append(el('h2','Sounds'));if(e.note)a.append(el('p',e.note));
+ if(!e.snd.length)a.append(el('p','No sounds are filed under this name.'));
+ for(const[ev,files]of e.snd){const d=el('div','','snd');d.append(el('b',ev.split('.').slice(2).join(' ')||ev));d.title=SUBS[ev]||ev;
+  files.forEach((f,n)=>{const b=el('button','▶ '+(n+1));b.title=f;b.onclick=()=>{audio.src=`sounds/${f}.ogg`;audio.play()};d.append(b)});a.append(d)}}
+// 3D viewer: drag to turn, scroll or slider to zoom
+const cv=document.createElement('canvas');cv.width=cv.height=640;cv.style.cssText='width:100%;background:var(--slot);touch-action:none;cursor:grab';cv.setAttribute('aria-label','3D model. Drag or use arrow keys to turn.');cv.tabIndex=0;
+const gl=cv.getContext('webgl'),textures={};let parts=[],yaw,pitch,zoom,job=0;
+if(gl){const sh=(t,s)=>{const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);return o},pr=gl.createProgram();
+ gl.attachShader(pr,sh(35633,'attribute vec3 p;attribute vec2 t;attribute float s;uniform float a,b,z;varying vec2 v;varying float l;void main(){vec3 q=vec3(p.x*cos(a)+p.z*sin(a),p.y,p.z*cos(a)-p.x*sin(a));q=vec3(q.x,q.y*cos(b)-q.z*sin(b),q.y*sin(b)+q.z*cos(b));gl_Position=vec4(q.xy*z,-q.z*.3,1);v=t;l=s;}'));
+ gl.attachShader(pr,sh(35632,'precision mediump float;uniform sampler2D m;uniform vec3 c;varying vec2 v;varying float l;void main(){vec4 k=texture2D(m,v);if(k.a<.1)discard;gl_FragColor=vec4(k.rgb*c*l,1);}'));
+ gl.linkProgram(pr);gl.useProgram(pr);gl.enable(gl.DEPTH_TEST);
+ var at=['p','t','s'].map(n=>{const i=gl.getAttribLocation(pr,n);gl.enableVertexAttribArray(i);return i}),un=Object.fromEntries(['a','b','z','c'].map(n=>[n,gl.getUniformLocation(pr,n)]))}
+const uri=n=>new Promise(r=>{const i=new Image();i.onload=()=>r(i);i.onerror=()=>r(null);i.src=TEX[n]});
+async function texture(n){if(textures[n])return textures[n];const i=await uri(n);if(!i)return;
+ // power-of-two copy of the first animation frame
+ const c=document.createElement('canvas'),h=n.includes('block/')||n.includes('item/')?Math.min(i.width,i.height):i.height,pot=v=>2**Math.ceil(Math.log2(v));c.width=pot(i.width);c.height=pot(h);
+ const x=c.getContext('2d');x.imageSmoothingEnabled=false;x.drawImage(i,0,0,i.width,h,0,0,c.width,c.height);
+ const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,c);
+ for(const[k,v]of[[10240,9728],[10241,9728],[10242,33071],[10243,33071]])gl.texParameteri(gl.TEXTURE_2D,k,v);return textures[n]=t}
+async function extrude(names){const out=[];for(const[layer,n]of names.entries()){const i=await uri(n);if(!i)continue;
+ const W=i.width,H=Math.min(W,i.height),c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');x.drawImage(i,0,0);const d=x.getImageData(0,0,W,H).data;
+ const on=(u,v)=>u>=0&&v>=0&&u<W&&v<H&&d[(v*W+u)*4+3]>25,k=16/W,z=7.5-layer*.01,Z=8.5+layer*.01;
+ const q=(P,U)=>out.push([n,0,P.flatMap((p,j)=>[...p,...U[j]])]),full=[[0,0],[1,0],[1,1],[0,1]];
+ q([[0,16,Z],[16,16,Z],[16,0,Z],[0,0,Z]],full);q([[0,16,z],[16,16,z],[16,0,z],[0,0,z]],full);
+ for(let v=0;v<H;v++)for(let u=0;u<W;u++){if(!on(u,v))continue;const a=u*k,b=a+k,t=16-v*k,l=t-k,uv=Array(4).fill([(u+.5)/W,(v+.5)/H]);
+  if(!on(u-1,v))q([[a,t,z],[a,t,Z],[a,l,Z],[a,l,z]],uv);if(!on(u+1,v))q([[b,t,z],[b,t,Z],[b,l,Z],[b,l,z]],uv);
+  if(!on(u,v-1))q([[a,t,z],[b,t,z],[b,t,Z],[a,t,Z]],uv);if(!on(u,v+1))q([[a,l,z],[b,l,z],[b,l,Z],[a,l,Z]],uv)}}return out}
+const rgb=h=>h?[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255):[1,1,1];
+function render(){gl.viewport(0,0,640,640);gl.clear(16640);gl.uniform1f(un.a,yaw);gl.uniform1f(un.b,pitch);gl.uniform1f(un.z,zoom);
+ for(const p of parts){gl.bindBuffer(34962,p.buf);[[3,0],[2,12],[1,20]].forEach(([n,o],i)=>gl.vertexAttribPointer(at[i],n,5126,false,24,o));gl.bindTexture(gl.TEXTURE_2D,p.tex);gl.uniform3fv(un.c,p.col);gl.drawArrays(4,0,p.n)}}
+async function view3d(box,e){const mine=++job,quads=e.mesh||(e.cat=='Items'&&e.flat?await extrude(e.flat):null);if(mine!=job)return;
+ if(!gl){box.append(el('p','This browser can’t show 3D (WebGL is off).'));return}
+ if(!quads?.length){box.append(canvas(e,160),el('p',e.cat=='Entities'?'No 3D geometry for this entity. Rebuild with the Bedrock sample pack to add mob models.':'The game files have no 3D geometry for this one.'));return}
+ const lo=[1e9,1e9,1e9],hi=[-1e9,-1e9,-1e9];for(const q of quads)for(let i=0;i<20;i++)if(i%5<3){lo[i%5]=Math.min(lo[i%5],q[2][i]);hi[i%5]=Math.max(hi[i%5],q[2][i])}
+ const mid=lo.map((v,i)=>(v+hi[i])/2),size=Math.hypot(...hi.map((v,i)=>v-lo[i]))||1,groups={};
+ for(const[n,t,v]of quads){const p=i=>v.slice(i*5,i*5+3),a=p(1).map((x,j)=>x-p(0)[j]),b=p(3).map((x,j)=>x-p(0)[j]);
+  const m=[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],L=Math.hypot(...m)||1,s=.6*Math.abs(m[0])/L+Math.abs(m[1])/L+.8*Math.abs(m[2])/L;
+  const g=groups[n+'|'+t]??={n,t,d:[]};for(const i of[0,1,2,0,2,3])g.d.push(...p(i).map((x,j)=>(x-mid[j])*2/size),v[i*5+3],v[i*5+4],Math.min(1,s))}
+ const made=[];for(const g of Object.values(groups)){const tex=await texture(g.n);if(mine!=job)return;const buf=gl.createBuffer();gl.bindBuffer(34962,buf);gl.bufferData(34962,new Float32Array(g.d),35044);
+  made.push({buf,tex,n:g.d.length/6,col:rgb(g.t&&tintOf(e.id))})}
+ parts.forEach(p=>gl.deleteBuffer(p.buf));parts=made;yaw=e.cat=='Items'?-.4:e.cat=='Entities'?2.55:-.75;pitch=.45;zoom=.95;
+ const range=el('input');range.type='range';range.min=.4;range.max=2.5;range.step=.05;range.value=zoom;range.style.width='100%';range.setAttribute('aria-label','Zoom');range.oninput=()=>{zoom=+range.value;render()};
+ cv.onwheel=ev=>{ev.preventDefault();zoom=Math.min(2.5,Math.max(.4,zoom-ev.deltaY*.001));range.value=zoom;render()};box.append(cv,range);render()}
+let last;cv.onpointerdown=ev=>{last=ev;cv.setPointerCapture(ev.pointerId)};cv.onpointerup=cv.onpointercancel=()=>last=null;
+cv.onpointermove=ev=>{if(!last)return;yaw+=(ev.clientX-last.clientX)*.012;pitch=Math.max(-1.5,Math.min(1.5,pitch+(ev.clientY-last.clientY)*.012));last=ev;render()};
+cv.onkeydown=ev=>{const d={ArrowLeft:[-.2,0],ArrowRight:[.2,0],ArrowUp:[0,-.2],ArrowDown:[0,.2]}[ev.key];if(d){ev.preventDefault();yaw+=d[0];pitch+=d[1];render()}};
+$('#q').oninput=list;onhashchange=show;list();show();
+</script></html>
