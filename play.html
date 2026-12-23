@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sound Dive: guess the block or mob</title>
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link href="https://fonts.googleapis.com/css2?family=Silkscreen:wght@400;700&display=swap" rel="stylesheet"><title>Sound Dive: guess the block or mob</title>
 <style>
 :root{color-scheme:light dark;--bg:#e3f1f3;--card:#fff;--ink:#0d2b36;--line:#8fb9c2;--hi:#08778a}
 @media(prefers-color-scheme:dark){:root{--bg:#06202b;--card:#0d313f;--ink:#e4f6f8;--line:#2d6272;--hi:#62d6e6}}
@@ -12,11 +12,14 @@ input,select{width:100%;box-sizing:border-box;margin-bottom:8px}.row{display:fle
 #slots canvas{width:100%}#slots .won{border-color:#2e9e5b;border-width:3px}#slots .lost{border-color:#d0463b;border-width:3px;border-style:dashed}#slots .now{border-color:var(--hi);border-width:3px}
 .shake{animation:shake .4s}@keyframes shake{25%{translate:-8px}75%{translate:8px}}
 @media(prefers-reduced-motion:reduce){.shake{animation:none}}
+canvas,img{image-rendering:pixelated}h1,#status,#play,#modes button{font-family:Silkscreen,monospace}#status{font-size:14px}
+.quake{animation:quake .3s}@keyframes quake{25%{transform:translate(-4px,2px)}50%{transform:translate(3px,-2px)}75%{transform:translate(-2px,1px)}}
+@media(prefers-reduced-motion:reduce){.quake{animation:none}}
 </style>
 <a href="index.html">← Wiki</a><h1>Sound Dive</h1>
 <div class="row" id="modes"></div><div class="row" id="levels"></div>
-<canvas id="sea" width="480" height="240" role="img" aria-label="A diving bell that sinks as your score grows"></canvas><div id="slots"></div>
-<p id="status" aria-live="polite"></p><div id="game"></div><div id="log" aria-live="polite"></div>
+<canvas id="sea" width="480" height="300" role="img" aria-label="A mine shaft that digs deeper as your score grows"></canvas><div id="slots"></div>
+<p><span id="status" aria-live="polite"></span> <span id="clock" style="font-family:Silkscreen,monospace"></span></p><div id="game"></div><div id="log" aria-live="polite"></div>
 <p><small>An unofficial fan game. Not approved by or associated with Mojang or Microsoft.</small></p>
 <script src="data.js"></script><script>
 const $=s=>document.querySelector(s),ROUNDS=7,PTS=[100,70,40],audio=new Audio();
@@ -31,35 +34,46 @@ function deal(r){const pick=a=>a[Math.floor(r()*a.length)],got=new Set(),out=[];
  while(out.length<ROUNDS){const e=pick(pool);if(got.has(e.id))continue;got.add(e.id);const[ev,files]=pick(e.snd);out.push({a:label(e).toLowerCase(),ev,f:pick(files)})}return out}
 
 // scene
+const TIERS=[['MYTHIC','#ffb52e','🟨'],['RARE','#4d97ff','🟦'],['COMMON','#b4bac2','⬜'],['MISSED','#ff5a4d','🟥']];
+const LAYERS=[['dirt',0],['stone',175],['deepslate',350],['bedrock',525]],blocks={};
+for(const[n]of LAYERS){const i=new Image();i.src=`mcwiki/tex/block/${n}.png`;blocks[n]=i}
+const layerAt=m=>LAYERS.filter(l=>m>=l[1]).pop()||LAYERS[0];
 const imgs={},imgCache=e=>{const c=document.createElement('canvas');c.width=c.height=96;draw2(c,e);return c};
 const sea=$('#sea'),sx=sea.getContext('2d'),calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
 const bubbles=Array.from({length:28},()=>({x:Math.random()*480,y:Math.random()*240,r:1+Math.random()*4,v:.2+Math.random()*.6}));
 let shown=0,reveal=null,burst=[],rings=[],beat=0;
-function showAnswer(e,won){reveal={icon:imgCache(e),name:e.name,won,at:performance.now()};
- if(won&&!calm)for(let i=0;i<36;i++){const a=Math.random()*7,v=1+Math.random()*3;burst.push({x:240,y:110,dx:Math.cos(a)*v,dy:Math.sin(a)*v,life:60,c:['#ffe27a','#7ef0c1','#fff'][i%3]})}}
-function frame(t){shown+=(S.score-shown)*(calm?1:.04);const d=Math.min(1,shown/700);
- const g=sx.createLinearGradient(0,0,0,240),mix=(a,b)=>`hsl(${a[0]+(b[0]-a[0])*d} ${a[1]}% ${a[2]+(b[2]-a[2])*d}%)`;
- g.addColorStop(0,mix([192,75,55],[225,60,10]));g.addColorStop(1,mix([205,75,30],[240,60,3]));sx.fillStyle=g;sx.fillRect(0,0,480,240);
- sx.fillStyle='#ffffff';sx.globalAlpha=.12*(1-d);for(let i=0;i<4;i++){const x=60+i*120+(calm?0:Math.sin(t/1800+i)*20);sx.beginPath();sx.moveTo(x,0);sx.lineTo(x+40,0);sx.lineTo(x-30,240);sx.lineTo(x-90,240);sx.fill()}
- sx.globalAlpha=.45;sx.font='12px system-ui';sx.textAlign='left';
- // depth ruler scrolls past the bell
- for(let m=0;m<=800;m+=50){const y=120+(m-shown)*1.6;if(y>-10&&y<250){sx.fillRect(0,y,m%100?8:16,1);if(!(m%100))sx.fillText(m+' m',22,y+4)}}
- for(const b of bubbles){if(!calm){b.y-=b.v;if(b.y<-5){b.y=245;b.x=Math.random()*480}}sx.beginPath();sx.arc(b.x,b.y,b.r,0,7);sx.strokeStyle='#dff';sx.stroke()}
- sx.globalAlpha=1;const playing=!audio.paused&&!audio.ended,by=112+(calm?0:Math.sin(t/600)*5);
+function showAnswer(e,tier){const icon=imgCache(e);reveal={icon,name:e.name,tier,at:performance.now()};if(calm)return;
+ const n=[60,40,26,14][tier];
+ // fragments are cut from the answer's own picture once it has been drawn
+ setTimeout(()=>{for(let i=0;i<n;i++){const a=Math.random()*7,v=1+Math.random()*4;burst.push({x:240,y:130,dx:Math.cos(a)*v,dy:Math.sin(a)*v-2,life:55,icon,u:20+Math.random()*48,w:20+Math.random()*48,z:6+Math.random()*7})}},90)}
+function frame(t){shown+=(S.score-shown)*(calm?1:.04);const W=480,H=300,T=48,off=shown*1.6;
+ sx.imageSmoothingEnabled=false;
+ for(let y=-(off%T)-T;y<H;y+=T){const world=y+off,m=(world+T/2-130)/1.6,img=blocks[layerAt(m)[0]];
+  for(let x=0;x<W;x+=T){if(img.complete&&img.naturalWidth)sx.drawImage(img,0,0,16,16,x,y,T,T);else{sx.fillStyle='#555';sx.fillRect(x,y,T,T)}
+   const inShaft=x>=144&&x<336;sx.fillStyle=`rgba(0,0,0,${inShaft?.66:.12})`;sx.fillRect(x,y,T,T)}}
+ sx.fillStyle='rgba(0,0,0,.5)';sx.fillRect(140,0,4,H);sx.fillRect(336,0,4,H);
+ // ladder and depth ruler scroll with the rock
+ sx.fillStyle='#a97c46';sx.fillRect(152,0,4,H);sx.fillRect(176,0,4,H);for(let y=-(off%16);y<H;y+=16)sx.fillRect(152,y,28,4);
+ sx.font='bold 14px Silkscreen,monospace';sx.textAlign='left';
+ for(let m=0;m<=900;m+=50){const y=130+(m-shown)*1.6;if(y>-10&&y<H+10){sx.fillStyle='#fff';sx.fillRect(0,y,12,2);sx.fillStyle='#000';sx.fillText(m+'m',19,y+7);sx.fillStyle='#fff';sx.fillText(m+'m',17,y+5)}}
+ const playing=!audio.paused&&!audio.ended,by=130+(calm?0:Math.sin(t/600)*4);
  if(playing&&t-beat>220){beat=t;rings.push(44)}
- rings=rings.filter(r=>r<200);sx.lineWidth=3;for(let i=0;i<rings.length;i++){sx.strokeStyle=`rgba(180,245,255,${1-rings[i]/200})`;sx.beginPath();sx.arc(240,by,rings[i],0,7);sx.stroke();rings[i]+=2}
- sx.strokeStyle='#cfe';sx.beginPath();sx.moveTo(240,0);sx.lineTo(240,by-50);sx.stroke();
- sx.fillStyle='rgba(200,240,255,.18)';sx.beginPath();sx.arc(240,by,50,0,7);sx.fill();sx.stroke();sx.lineWidth=1;
- sx.textAlign='center';sx.fillStyle='#fff';
- if(reveal){const k=calm?1:Math.min(1,(t-reveal.at)/350),z=72*(k+Math.sin(k*3.14)*.3);sx.imageSmoothingEnabled=false;sx.drawImage(reveal.icon,240-z/2,by-z/2,z,z);
-  sx.font='bold 18px system-ui';sx.fillText(`${reveal.won?'✔':'✘'} ${reveal.name}`,240,by+80)}
- else{sx.font='bold 44px system-ui';sx.fillText(S.i>=ROUNDS?'★':'?',240,by+15)}
- burst=burst.filter(p=>p.life-->0);for(const p of burst){p.x+=p.dx;p.y+=p.dy;p.dy+=.05;sx.fillStyle=p.c;sx.fillRect(p.x,p.y,4,4)}
+ rings=rings.filter(r=>r<200);sx.lineWidth=4;for(let i=0;i<rings.length;i++){sx.strokeStyle=`rgba(255,235,170,${1-rings[i]/200})`;const r=rings[i];sx.strokeRect(240-r,by-r,r*2,r*2);rings[i]+=2}
+ const c=reveal?TIERS[reveal.tier][1]:'#fff';
+ sx.fillStyle='rgba(0,0,0,.55)';sx.fillRect(196,by-44,88,88);sx.strokeStyle=c;sx.strokeRect(196,by-44,88,88);sx.lineWidth=1;sx.textAlign='center';
+ const text=(str,y,col,size)=>{sx.font=`bold ${size}px Silkscreen,monospace`;sx.fillStyle='#000';sx.fillText(str,242,y+2,460);sx.fillStyle=col;sx.fillText(str,240,y,460)};
+ if(reveal){const k=calm?1:Math.min(1,(t-reveal.at)/350),z=72*(k+Math.sin(k*3.14)*.3);sx.drawImage(reveal.icon,240-z/2,by-z/2,z,z);
+  text(TIERS[reveal.tier][0],by+76,c,22);text(reveal.name,by+102,'#fff',16)}
+ else text(S.i>=ROUNDS?'★':'?',by+17,'#fff',48);
+ text(`${Math.round(shown)}m · ${layerAt(shown)[0]}`,26,'#fff',18);
+ burst=burst.filter(p=>p.life-->0);for(const p of burst){p.x+=p.dx;p.y+=p.dy;p.dy+=.22;sx.drawImage(p.icon,p.u,p.w,12,12,p.x,p.y,p.z,p.z)}
  requestAnimationFrame(frame)}
 function slots(){$('#slots').replaceChildren(...S.q.map((q,i)=>{const d=document.createElement('div');
- if(i<S.i){const e=byLabel.get(q.a),won=S.marks[i]!='🟥';d.className=won?'won':'lost';d.title=`${e.name}: ${won?'correct':'missed'}`;d.append(imgCache(e))}
+ if(i<S.i){const e=byLabel.get(q.a);const k=Math.max(0,TIERS.findIndex(x=>x[2]==S.marks[i]));d.className=k<3?'won':'lost';d.style.borderColor=TIERS[k][1];d.title=`${e.name}: ${TIERS[k][0].toLowerCase()}`;d.append(imgCache(e))}
  else{d.textContent=i+1;if(i==S.i)d.className='now'}return d}))}
-function shake(){sea.classList.remove('shake');void sea.offsetWidth;sea.classList.add('shake')}
+function shake(c='quake'){const b=document.body;b.classList.remove('quake');sea.classList.remove('shake');void sea.offsetWidth;(c=='quake'?b:sea).classList.add(c)}
+const clock=()=>`⏱ ${Math.floor((S.sec||0)/60)}:${String((S.sec||0)%60).padStart(2,'0')}`;
+setInterval(()=>{if(S&&S.i<ROUNDS&&!document.hidden){S.sec=(S.sec||0)+1;save();$('#clock').textContent=clock()}},1000);
 const load=n=>imgs[n]??=new Promise(r=>{const i=new Image();i.onload=()=>r(i);i.onerror=()=>r(null);i.src=`mcwiki/tex/${n}.png`});
 const tintOf=id=>/water|cauldron/.test(id)?'#3f76e4':/grass|fern|sugar_cane|bush/.test(id)?'#91bd59':/leaves|vine|lily/.test(id)?'#77ab2f':null;
 function prep(img,tint,shade){const w=img.width,c=document.createElement('canvas');c.width=w;c.height=Math.min(img.height,w);const x=c.getContext('2d');x.drawImage(img,0,0);
@@ -81,7 +95,7 @@ const line=(t,to=$('#log'))=>{const p=document.createElement('p');p.textContent=
 function draw(msg){
  $('#modes').replaceChildren(button('Daily',()=>{daily=true;start()},daily),button('Unlimited',()=>{daily=false;start()},!daily));
  $('#levels').replaceChildren(button('Easy: name it',()=>{hard=false;start()},!hard),button('Hard: name it and the sound type',()=>{hard=true;start()},hard));
- slots();const g=$('#game'),log=$('#log');g.textContent=log.textContent='';if(msg)line(msg);
+ slots();$('#clock').textContent=clock();const g=$('#game'),log=$('#log');g.textContent=log.textContent='';if(msg)line(msg);
  const done=S.i>=ROUNDS;$('#status').textContent=`${done?'Dive complete':`Sound ${S.i+1} of ${ROUNDS}`} · depth ${S.score} of ${ROUNDS*100} m ${S.marks.join('')}`;
  if(done){const share=`Sound Dive ${daily?today():'unlimited'} (${hard?'hard':'easy'}): ${S.score} m ${S.marks.join('')}`;
   g.append(button('Copy result',()=>navigator.clipboard.writeText(share).then(()=>line('Copied.'),()=>line(share))));
@@ -95,11 +109,11 @@ function draw(msg){
   // anything that really uses this exact file counts, since many blocks share sounds
   const has=e.snd.filter(s=>s[1].includes(q.f)),right=has.length&&(!hard||has.some(s=>catOf(s[0])==sel.value));
   S.tries.push(`${e.name}${hard?' · '+sel.value:''}: ${has.length?'right source, wrong sound type':e.cat==byLabel.get(q.a).cat?'no, but it is a '+(e.cat=='Blocks'?'block':'mob'):'no'}`);
-  if(right){S.tries.pop();end(true)}else if(S.tries.length>=3)end(false);else{save();draw();shake()}};
+  if(right){S.tries.pop();end(true)}else if(S.tries.length>=3)end(false);else{save();draw();shake('shake')}};
  input.onkeydown=ev=>{if(ev.key=='Enter'&&!hard)guess()};
  const row=document.createElement('div');row.className='row';row.append(button('Guess',guess),button('Give up',()=>end(false)));
  g.append(play,input,names,sel,row);S.tries.forEach(t=>line(t))}
-function end(won){const q=S.q[S.i];showAnswer(byLabel.get(q.a),won);if(!won)shake();const pts=won?PTS[S.tries.length]:0;
- S.score+=pts;S.marks.push(won?(pts==100?'🟩':'🟨'):'🟥');S.i++;S.tries=[];save();audio.pause();draw(`${won?'Correct':'The answer was'}: ${byLabel.get(q.a).name}, ${catOf(q.ev)} (+${pts} m)`)}
+function end(won){const q=S.q[S.i];const tier=won?Math.min(2,S.tries.length):3;showAnswer(byLabel.get(q.a),tier);shake();const pts=won?PTS[S.tries.length]:0;
+ S.score+=pts;S.marks.push(TIERS[tier][2]);S.i++;S.tries=[];save();audio.pause();draw(`${won?'Correct':'The answer was'}: ${byLabel.get(q.a).name}, ${catOf(q.ev)} (+${pts} m)`)}
 start();requestAnimationFrame(frame);
 </script></html>
