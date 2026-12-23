@@ -15,23 +15,37 @@ input,select{width:100%;box-sizing:border-box;margin-bottom:8px}.row{display:fle
 canvas,img{image-rendering:pixelated}h1,#status,#play,#modes button{font-family:Silkscreen,monospace}#status{font-size:14px}
 .quake{animation:quake .3s}@keyframes quake{25%{transform:translate(-4px,2px)}50%{transform:translate(3px,-2px)}75%{transform:translate(-2px,1px)}}
 @media(prefers-reduced-motion:reduce){.quake{animation:none}}
+:root{color-scheme:dark;--bg:#1b130d;--card:#14212bee;--ink:#f1f6f8;--line:#587483;--hi:#62d6e6}
+body{margin:0;max-width:none;padding:0;background:var(--bg)}#wrap{max-width:520px;margin:0 auto;padding:16px}
+#sea{position:fixed;inset:0;width:100vw;height:100vh;border:0;border-radius:0;z-index:-1}#stage{height:270px}
+#wrap p,#wrap h1,#wrap a{text-shadow:2px 2px 0 #000}#log p{background:var(--card);padding:4px 10px;border-radius:6px}
 </style>
-<a href="index.html">← Wiki</a><h1>Sound Dive</h1>
-<div class="row" id="modes"></div><div class="row" id="levels"></div>
-<canvas id="sea" width="480" height="300" role="img" aria-label="A mine shaft that digs deeper as your score grows"></canvas><div id="slots"></div>
+<canvas id="sea" aria-hidden="true"></canvas><div id="wrap"><a href="index.html">← Wiki</a><h1>Sound Dive</h1>
+<div class="row" id="modes"></div><div class="row" id="kinds"></div><div class="row" id="levels"></div>
+<div id="stage"></div><div id="slots"></div>
 <p><span id="status" aria-live="polite"></span> <span id="clock" style="font-family:Silkscreen,monospace"></span></p><div id="game"></div><div id="log" aria-live="polite"></div>
 <p><small>An unofficial fan game. Not approved by or associated with Mojang or Microsoft.</small></p>
+</div>
 <script src="data.js"></script><script>
 const $=s=>document.querySelector(s),ROUNDS=7,PTS=[100,70,40],audio=new Audio();
 const label=e=>`${e.name} (${e.cat=='Blocks'?'block':'mob'})`,catOf=ev=>ev.split('.').slice(2).join(' ')||ev;
 const all=DATA.filter(e=>e.cat!='Items'&&e.snd.length),byLabel=new Map(all.map(e=>[label(e).toLowerCase(),e]));
 // answers only come from things whose sounds are recorded under their own name
 const pool=all.filter(e=>!e.note);
-let daily=true,hard=false,S,key;
+let daily=true,hard=false,S,key,kind='All',hint=false;
+const DUP={},same=f=>DUP[f]||f,mini=document.createElement('canvas'),icons={};
+const iconFor=e=>icons[label(e)]??=imgCache(e),inKind=e=>kind=='All'||e.cat==kind;
+// things that share a noise in game, whatever the files are called
+function group(e,c){const i=e.id;
+ if(/piston/.test(i))return'piston';
+ if(/copper/.test(i)&&!/golem|_ore|raw_|torch/.test(i))return'copper '+((i.match(/bulb|grate|trapdoor|door|chest|lantern|chain|bars/)||[''])[0]);
+ if(/explode|burst/.test(c)&&(/^(tnt|tnt_minecart|creeper|end_crystal|ghast|fireball|wither)$/.test(i)||e.snd.some(x=>/explode|burst/.test(x[0]))))return'blast';
+ if(c=='throw'&&e.snd.some(x=>catOf(x[0])=='throw'))return'throw';
+ return null}
 const today=()=>new Date().toLocaleDateString('en-CA');
 function rng(str){let h=2166136261;for(const c of str)h=Math.imul(h^c.charCodeAt(0),16777619);return()=>{h=h+0x6D2B79F5|0;let t=Math.imul(h^h>>>15,1|h);t^=t+Math.imul(t^t>>>7,61|t);return((t^t>>>14)>>>0)/4294967296}}
-function deal(r){const pick=a=>a[Math.floor(r()*a.length)],got=new Set(),out=[];
- while(out.length<ROUNDS){const e=pick(pool);if(got.has(e.id))continue;got.add(e.id);const[ev,files]=pick(e.snd);out.push({a:label(e).toLowerCase(),ev,f:pick(files)})}return out}
+function deal(r){const pick=a=>a[Math.floor(r()*a.length)],from=pool.filter(inKind),got=new Set(),out=[];
+ while(out.length<ROUNDS){const e=pick(from);if(got.has(e.id))continue;got.add(e.id);const[ev,files]=pick(e.snd);out.push({a:label(e).toLowerCase(),ev,f:pick(files)})}return out}
 
 // scene
 const TIERS=[['MYTHIC','#ffb52e','🟨'],['RARE','#4d97ff','🟦'],['COMMON','#b4bac2','⬜'],['MISSED','#ff5a4d','🟥']];
@@ -45,27 +59,30 @@ let shown=0,reveal=null,burst=[],rings=[],beat=0;
 function showAnswer(e,tier){const icon=imgCache(e);reveal={icon,name:e.name,tier,at:performance.now()};if(calm)return;
  const n=[60,40,26,14][tier];
  // fragments are cut from the answer's own picture once it has been drawn
- setTimeout(()=>{for(let i=0;i<n;i++){const a=Math.random()*7,v=1+Math.random()*4;burst.push({x:240,y:130,dx:Math.cos(a)*v,dy:Math.sin(a)*v-2,life:55,icon,u:20+Math.random()*48,w:20+Math.random()*48,z:6+Math.random()*7})}},90)}
-function frame(t){shown+=(S.score-shown)*(calm?1:.04);const W=480,H=300,T=48,off=shown*1.6;
+ setTimeout(()=>{for(let i=0;i<n;i++){const a=Math.random()*7,v=1+Math.random()*4;burst.push({x:innerWidth/2,y:$('#stage').getBoundingClientRect().top+110,dx:Math.cos(a)*v,dy:Math.sin(a)*v-2,life:55,icon,u:20+Math.random()*48,w:20+Math.random()*48,z:6+Math.random()*7})}},90)}
+function frame(t){shown+=(S.score-shown)*(calm?1:.04);const W=innerWidth,H=innerHeight,T=64,off=shown*1.6,cx=W/2,box=$('#stage').getBoundingClientRect(),mid=box.top+110,L=cx-180,R=cx+180;
+ if(sea.width!=W||sea.height!=H){sea.width=W;sea.height=H}
  sx.imageSmoothingEnabled=false;
- for(let y=-(off%T)-T;y<H;y+=T){const world=y+off,m=(world+T/2-130)/1.6,img=blocks[layerAt(m)[0]];
+ for(let y=-(off%T)-T;y<H;y+=T){const m=shown+(y+T/2-mid)/1.6,img=blocks[layerAt(m)[0]];
   for(let x=0;x<W;x+=T){if(img.complete&&img.naturalWidth)sx.drawImage(img,0,0,16,16,x,y,T,T);else{sx.fillStyle='#555';sx.fillRect(x,y,T,T)}
-   const inShaft=x>=144&&x<336;sx.fillStyle=`rgba(0,0,0,${inShaft?.66:.12})`;sx.fillRect(x,y,T,T)}}
- sx.fillStyle='rgba(0,0,0,.5)';sx.fillRect(140,0,4,H);sx.fillRect(336,0,4,H);
+   const inShaft=x+T/2>L&&x+T/2<R;sx.fillStyle=`rgba(0,0,0,${inShaft?.66:.12})`;sx.fillRect(x,y,T,T)}}
+ sx.fillStyle='rgba(0,0,0,.5)';sx.fillRect(L,0,6,H);sx.fillRect(R,0,6,H);
  // ladder and depth ruler scroll with the rock
- sx.fillStyle='#a97c46';sx.fillRect(152,0,4,H);sx.fillRect(176,0,4,H);for(let y=-(off%16);y<H;y+=16)sx.fillRect(152,y,28,4);
+ sx.fillStyle='#a97c46';sx.fillRect(L+14,0,4,H);sx.fillRect(L+38,0,4,H);for(let y=-(off%16);y<H;y+=16)sx.fillRect(L+14,y,28,4);
  sx.font='bold 14px Silkscreen,monospace';sx.textAlign='left';
- for(let m=0;m<=900;m+=50){const y=130+(m-shown)*1.6;if(y>-10&&y<H+10){sx.fillStyle='#fff';sx.fillRect(0,y,12,2);sx.fillStyle='#000';sx.fillText(m+'m',19,y+7);sx.fillStyle='#fff';sx.fillText(m+'m',17,y+5)}}
- const playing=!audio.paused&&!audio.ended,by=130+(calm?0:Math.sin(t/600)*4);
+ for(let m=0;m<=1200;m+=50){const y=mid+(m-shown)*1.6;if(y>-10&&y<H+10){sx.fillStyle='#fff';sx.fillRect(0,y,12,2);sx.fillStyle='#000';sx.fillText(m+'m',19,y+7);sx.fillStyle='#fff';sx.fillText(m+'m',17,y+5)}}
+ const playing=!audio.paused&&!audio.ended,by=mid+(calm?0:Math.sin(t/600)*4);
  if(playing&&t-beat>220){beat=t;rings.push(44)}
- rings=rings.filter(r=>r<200);sx.lineWidth=4;for(let i=0;i<rings.length;i++){sx.strokeStyle=`rgba(255,235,170,${1-rings[i]/200})`;const r=rings[i];sx.strokeRect(240-r,by-r,r*2,r*2);rings[i]+=2}
+ rings=rings.filter(r=>r<200);sx.lineWidth=4;for(let i=0;i<rings.length;i++){sx.strokeStyle=`rgba(255,235,170,${1-rings[i]/200})`;const r=rings[i];sx.strokeRect(cx-r,by-r,r*2,r*2);rings[i]+=2}
  const c=reveal?TIERS[reveal.tier][1]:'#fff';
- sx.fillStyle='rgba(0,0,0,.55)';sx.fillRect(196,by-44,88,88);sx.strokeStyle=c;sx.strokeRect(196,by-44,88,88);sx.lineWidth=1;sx.textAlign='center';
- const text=(str,y,col,size)=>{sx.font=`bold ${size}px Silkscreen,monospace`;sx.fillStyle='#000';sx.fillText(str,242,y+2,460);sx.fillStyle=col;sx.fillText(str,240,y,460)};
- if(reveal){const k=calm?1:Math.min(1,(t-reveal.at)/350),z=72*(k+Math.sin(k*3.14)*.3);sx.drawImage(reveal.icon,240-z/2,by-z/2,z,z);
+ sx.fillStyle='rgba(0,0,0,.55)';sx.fillRect(cx-44,by-44,88,88);sx.strokeStyle=c;sx.strokeRect(cx-44,by-44,88,88);sx.lineWidth=1;sx.textAlign='center';
+ const text=(str,y,col,size)=>{sx.font=`bold ${size}px Silkscreen,monospace`;sx.fillStyle='#000';sx.fillText(str,cx+2,y+2,W-20);sx.fillStyle=col;sx.fillText(str,cx,y,W-20)};
+ if(reveal){const k=calm?1:Math.min(1,(t-reveal.at)/350),z=72*(k+Math.sin(k*3.14)*.3);sx.drawImage(reveal.icon,cx-z/2,by-z/2,z,z);
   text(TIERS[reveal.tier][0],by+76,c,22);text(reveal.name,by+102,'#fff',16)}
+ else if(hint&&S.i<ROUNDS){const n=[6,10,18][S.tries.length]||18,icon=iconFor(byLabel.get(S.q[S.i].a));
+  mini.width=mini.height=n;const m=mini.getContext('2d');m.imageSmoothingEnabled=true;m.drawImage(icon,0,0,n,n);sx.drawImage(mini,cx-36,by-36,72,72)}
  else text(S.i>=ROUNDS?'★':'?',by+17,'#fff',48);
- text(`${Math.round(shown)}m · ${layerAt(shown)[0]}`,26,'#fff',18);
+ text(`${Math.round(shown)}m · ${layerAt(shown)[0]}`,by-70,'#fff',18);
  burst=burst.filter(p=>p.life-->0);for(const p of burst){p.x+=p.dx;p.y+=p.dy;p.dy+=.22;sx.drawImage(p.icon,p.u,p.w,12,12,p.x,p.y,p.z,p.z)}
  requestAnimationFrame(frame)}
 function slots(){$('#slots').replaceChildren(...S.q.map((q,i)=>{const d=document.createElement('div');
@@ -86,34 +103,36 @@ async function draw2(cv,e){const x=cv.getContext('2d'),S=cv.width;x.imageSmoothi
  for(const[n,uv,pts,shade,t]of e.faces||[]){const i=await load(n);if(!i)continue;const src=prep(i,t&&tintOf(e.id),shade),f=i.width/16;
   const[p,q,r]=pts.map(P),u=Math.min(uv[0],uv[2])*f,v=Math.min(uv[1],uv[3])*f,w=Math.abs(uv[2]-uv[0])*f,h=Math.abs(uv[3]-uv[1])*f;if(!w||!h)continue;
   x.setTransform((q[0]-p[0])/w,(q[1]-p[1])/w,(r[0]-p[0])/h,(r[1]-p[1])/h,p[0],p[1]);x.drawImage(src,u,v,w,h,0,0,w,h);x.resetTransform()}}
-function start(){audio.pause();reveal=null;burst=[];rings=[];key=daily?`dive:${today()}:${hard}`:null;S=null;
+function start(){audio.pause();reveal=null;burst=[];rings=[];key=daily?`dive:${today()}:${hard}${kind=='All'?'':':'+kind}`:null;S=null;
  try{if(key)S=JSON.parse(localStorage.getItem(key))}catch{}
  if(!S||!S.q.every(q=>byLabel.has(q.a)))S={q:deal(key?rng(key):Math.random),i:0,tries:[],marks:[],score:0};shown=S.score;draw()}
 const save=()=>{try{if(key)localStorage.setItem(key,JSON.stringify(S))}catch{}};
 const button=(t,fn,on)=>{const b=document.createElement('button');b.textContent=t;b.onclick=fn;if(on!==undefined)b.setAttribute('aria-pressed',on);return b};
 const line=(t,to=$('#log'))=>{const p=document.createElement('p');p.textContent=t;to.append(p)};
 function draw(msg){
+ $('#kinds').replaceChildren(...[['All','Everything'],['Blocks','Blocks only'],['Entities','Mobs & entities']].map(([k,t])=>button(t,()=>{kind=k;start()},kind==k)),button('💡 Picture hint',()=>{hint=!hint;if(hint&&S.i<ROUNDS){S.hinted=true;save()}reveal=null;draw()},hint));
  $('#modes').replaceChildren(button('Daily',()=>{daily=true;start()},daily),button('Unlimited',()=>{daily=false;start()},!daily));
  $('#levels').replaceChildren(button('Easy: name it',()=>{hard=false;start()},!hard),button('Hard: name it and the sound type',()=>{hard=true;start()},hard));
  slots();$('#clock').textContent=clock();const g=$('#game'),log=$('#log');g.textContent=log.textContent='';if(msg)line(msg);
  const done=S.i>=ROUNDS;$('#status').textContent=`${done?'Dive complete':`Sound ${S.i+1} of ${ROUNDS}`} · depth ${S.score} of ${ROUNDS*100} m ${S.marks.join('')}`;
- if(done){const share=`Sound Dive ${daily?today():'unlimited'} (${hard?'hard':'easy'}): ${S.score} m ${S.marks.join('')}`;
+ if(done){const share=`Sound Dive ${daily?today():'unlimited'} (${hard?'hard':'easy'}${kind=='All'?'':', '+kind.toLowerCase()}${S.hinted?', 💡':''}): ${S.score} m ${S.marks.join('')}`;
   g.append(button('Copy result',()=>navigator.clipboard.writeText(share).then(()=>line('Copied.'),()=>line(share))));
   if(!daily)g.append(button('New dive',start));for(const q of S.q)line(`${byLabel.get(q.a).name}: ${catOf(q.ev)}`);return}
  const q=S.q[S.i],play=button('▶ Play sound',()=>{reveal=null;audio.src=`mcwiki/sounds/${q.f}.ogg`;audio.play().catch(()=>line('This browser could not play the sound.'))});play.id='play';
  const input=document.createElement('input');input.setAttribute('list','names');input.placeholder='Type a block or mob';input.setAttribute('aria-label','Your guess');
- const names=document.createElement('datalist');names.id='names';names.append(...all.map(e=>new Option(label(e))));
+ const names=document.createElement('datalist');names.id='names';names.append(...all.filter(inKind).map(e=>new Option(label(e))));
  const sel=document.createElement('select');sel.setAttribute('aria-label','Sound type');sel.hidden=!hard;sel.add(new Option('Pick the block or mob first',''));
- input.oninput=()=>{const e=byLabel.get(input.value.toLowerCase());if(!hard)return;sel.replaceChildren(new Option(e?'Choose the sound type':'Pick the block or mob first',''),...(e?[...new Set(e.snd.map(s=>catOf(s[0])))].map(c=>new Option(c)):[]))};
+ input.oninput=()=>{const e=byLabel.get(input.value.toLowerCase());if(!hard)return;sel.replaceChildren(new Option(e?'Choose the sound type':'Pick the block or mob first',''),...(e?[...new Set(all.filter(o=>o==e||(group(o,'')&&group(o,'')==group(e,''))).flatMap(o=>o.snd.map(s=>catOf(s[0]))).concat(group(e,'explode')=='blast'?['explode']:[]))].map(c=>new Option(c)):[]))};
  const guess=()=>{const e=byLabel.get(input.value.toLowerCase());if(!e)return line('Choose a name from the list.');if(hard&&!sel.value)return line('Choose a sound type too.');
   // anything that really uses this exact file counts, since many blocks share sounds
-  const has=e.snd.filter(s=>s[1].includes(q.f)),right=has.length&&(!hard||has.some(s=>catOf(s[0])==sel.value));
-  S.tries.push(`${e.name}${hard?' · '+sel.value:''}: ${has.length?'right source, wrong sound type':e.cat==byLabel.get(q.a).cat?'no, but it is a '+(e.cat=='Blocks'?'block':'mob'):'no'}`);
+  const c=catOf(q.ev),ans=byLabel.get(q.a),g=group(ans,c),fam=e==ans||(g!==null&&group(e,c)==g);
+  const has=e.snd.filter(s=>s[1].some(f=>same(f)==same(q.f))),src=has.length||fam,right=src&&(!hard||has.some(s=>catOf(s[0])==sel.value)||(fam&&sel.value==c));
+  S.tries.push(`${e.name}${hard?' · '+sel.value:''}: ${src?'right source, wrong sound type':e.cat==byLabel.get(q.a).cat?'no, but it is a '+(e.cat=='Blocks'?'block':'mob'):'no'}`);
   if(right){S.tries.pop();end(true)}else if(S.tries.length>=3)end(false);else{save();draw();shake('shake')}};
  input.onkeydown=ev=>{if(ev.key=='Enter'&&!hard)guess()};
  const row=document.createElement('div');row.className='row';row.append(button('Guess',guess),button('Give up',()=>end(false)));
  g.append(play,input,names,sel,row);S.tries.forEach(t=>line(t))}
-function end(won){const q=S.q[S.i];const tier=won?Math.min(2,S.tries.length):3;showAnswer(byLabel.get(q.a),tier);shake();const pts=won?PTS[S.tries.length]:0;
+function end(won){if(hint)S.hinted=true;const q=S.q[S.i];const tier=won?Math.min(2,S.tries.length):3;showAnswer(byLabel.get(q.a),tier);shake();const pts=won?PTS[S.tries.length]:0;
  S.score+=pts;S.marks.push(TIERS[tier][2]);S.i++;S.tries=[];save();audio.pause();draw(`${won?'Correct':'The answer was'}: ${byLabel.get(q.a).name}, ${catOf(q.ev)} (+${pts} m)`)}
 start();requestAnimationFrame(frame);
 </script></html>
