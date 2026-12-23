@@ -37,7 +37,7 @@ function draw(msg){
  if(done){const share=`Sound Dive ${daily?today():'unlimited'} (${hard?'hard':'easy'}): ${S.score} m ${S.marks.join('')}`;
   g.append(button('Copy result',()=>navigator.clipboard.writeText(share).then(()=>line('Copied.'),()=>line(share))));
   if(!daily)g.append(button('New dive',start));for(const q of S.q)line(`${byLabel.get(q.a).name}: ${catOf(q.ev)}`);return}
- const q=S.q[S.i],play=button('▶ Play sound',()=>{audio.src=`sounds/${q.f}.ogg`;audio.play().catch(()=>line('This browser could not play the sound.'))});play.id='play';
+ const q=S.q[S.i],play=button('▶ Play sound',()=>{audio.src=`mcwiki/sounds/${q.f}.ogg`;audio.play().catch(()=>line('This browser could not play the sound.'))});play.id='play';
  const input=document.createElement('input');input.setAttribute('list','names');input.placeholder='Type a block or mob';input.setAttribute('aria-label','Your guess');
  const names=document.createElement('datalist');names.id='names';names.append(...all.map(e=>new Option(label(e))));
  const sel=document.createElement('select');sel.setAttribute('aria-label','Sound type');sel.hidden=!hard;sel.add(new Option('Pick the block or mob first',''));
