@@ -49,11 +49,11 @@ function show(){const key=location.hash.slice(1),e=DATA.find(e=>e.cat+'/'+e.id==
  a.append(close,el('h1',e.name),el('code','minecraft:'+e.id));
  const stage=el('div');a.append(stage);view3d(stage,e);
  const tx=e.skins||[...new Set(e.flat||(e.faces||[]).map(f=>f[0]))];
- if(tx.length){a.append(el('h2',e.skins?'Skin sheets':'Textures'));for(const n of tx){const i=el('img','','skin');i.src=`tex/${n}.png`;i.alt=i.title=n;if(!e.skins)i.style.width='96px';a.append(i)}}
+ if(tx.length){a.append(el('h2',e.skins?'Skin sheets':'Textures'));for(const n of tx){const i=el('img','','skin');i.src=`mcwiki/tex/${n}.png`;i.alt=i.title=n;if(!e.skins)i.style.width='96px';a.append(i)}}
  a.append(el('h2','Sounds'));if(e.note)a.append(el('p',e.note));
  if(!e.snd.length)a.append(el('p','No sounds are filed under this name.'));
  for(const[ev,files]of e.snd){const d=el('div','','snd');d.append(el('b',ev.split('.').slice(2).join(' ')||ev));d.title=SUBS[ev]||ev;
-  files.forEach((f,n)=>{const b=el('button','▶ '+(n+1));b.title=f;b.onclick=()=>{audio.src=`sounds/${f}.ogg`;audio.play()};d.append(b)});a.append(d)}}
+  files.forEach((f,n)=>{const b=el('button','▶ '+(n+1));b.title=f;b.onclick=()=>{audio.src=`mcwiki/sounds/${f}.ogg`;audio.play()};d.append(b)});a.append(d)}}
 // 3D viewer: drag to turn, scroll or slider to zoom
 const cv=document.createElement('canvas');cv.width=cv.height=640;cv.style.cssText='width:100%;background:var(--slot);touch-action:none;cursor:grab';cv.setAttribute('aria-label','3D model. Drag or use arrow keys to turn.');cv.tabIndex=0;
 const gl=cv.getContext('webgl'),textures={};let parts=[],yaw,pitch,zoom,job=0;
@@ -62,7 +62,7 @@ if(gl){const sh=(t,s)=>{const o=gl.createShader(t);gl.shaderSource(o,s);gl.compi
  gl.attachShader(pr,sh(35632,'precision mediump float;uniform sampler2D m;uniform vec3 c;varying vec2 v;varying float l;void main(){vec4 k=texture2D(m,v);if(k.a<.1)discard;gl_FragColor=vec4(k.rgb*c*l,1);}'));
  gl.linkProgram(pr);gl.useProgram(pr);gl.enable(gl.DEPTH_TEST);
  var at=['p','t','s'].map(n=>{const i=gl.getAttribLocation(pr,n);gl.enableVertexAttribArray(i);return i}),un=Object.fromEntries(['a','b','z','c'].map(n=>[n,gl.getUniformLocation(pr,n)]))}
-const uri=n=>new Promise(r=>{const i=new Image();i.onload=()=>r(i);i.onerror=()=>r(null);i.src=TEX[n]});
+const uri=n=>new Promise(r=>{const i=new Image();i.onload=()=>r(i);i.onerror=()=>r(null);i.src='mcwiki/'+TEX[n]});
 async function texture(n){if(textures[n])return textures[n];const i=await uri(n);if(!i)return;
  // power-of-two copy of the first animation frame
  const c=document.createElement('canvas'),h=n.includes('block/')||n.includes('item/')?Math.min(i.width,i.height):i.height,pot=v=>2**Math.ceil(Math.log2(v));c.width=pot(i.width);c.height=pot(h);
