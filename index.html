@@ -21,7 +21,7 @@ h1{margin:0;font-size:24px}h2{font-size:16px;margin:20px 0 6px}code{opacity:.7}
 <main><div id="grid"></div><aside id="info" aria-live="polite"></aside></main>
 <script src="data.js"></script><script>
 const $=s=>document.querySelector(s),imgs={},audio=new Audio();let cat='Blocks';
-const load=n=>imgs[n]??=new Promise(r=>{const i=new Image();i.onload=()=>r(i);i.onerror=()=>r(null);i.src=`tex/${n}.png`});
+const load=n=>imgs[n]??=new Promise(r=>{const i=new Image();i.onload=()=>r(i);i.onerror=()=>r(null);i.src=`mcwiki/tex/${n}.png`});
 const tintOf=id=>/water|cauldron/.test(id)?'#3f76e4':/grass|fern|sugar_cane|bush/.test(id)?'#91bd59':/leaves|vine|lily/.test(id)?'#77ab2f':null;
 function prep(img,tint,shade){const w=img.width,c=document.createElement('canvas');c.width=w;c.height=Math.min(img.height,w);const x=c.getContext('2d');x.drawImage(img,0,0);
  if(tint){x.globalCompositeOperation='multiply';x.fillStyle=tint;x.fillRect(0,0,w,w)}
